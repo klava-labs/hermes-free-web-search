@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import ipaddress
 import math
 import re
 from dataclasses import dataclass
@@ -97,30 +96,19 @@ def _host_matches(host: str, wanted: str | None) -> bool:
     return host == wanted or host.endswith("." + wanted)
 
 
-def _valid_host(host: str) -> bool:
-    # Browsers read "evil.example\.docs.python.org" as evil.example, urlsplit does not.
-    if ":" in host:
-        try:
-            return bool(ipaddress.IPv6Address(host))
-        except ValueError:
-            return False
-    return _HOST_RE.fullmatch(host) is not None
-
-
 def canonical_url(url: str) -> str:
     try:
         parts = urlsplit((url or "").strip())
         host, port = (parts.hostname or "").lower(), parts.port
     except ValueError:
         return ""
-    # "https://docs.python.org:x@evil.example/" really points at evil.example.
-    if parts.scheme not in {"http", "https"} or not _valid_host(host) or "@" in parts.netloc:
+    # Plain hostnames only. Userinfo, backslashes, escapes and IPv6 literals let a URL
+    # look like docs.python.org here while a browser opens another host.
+    if parts.scheme not in {"http", "https"} or not _HOST_RE.fullmatch(host) or "@" in parts.netloc:
         return ""
     if host.startswith("www."):
         host = host[4:]
-    netloc = f"[{host}]" if ":" in host else host
-    if port is not None:
-        netloc = f"{netloc}:{port}"
+    netloc = host if port is None else f"{host}:{port}"
     query = [
         (k, v)
         for k, v in parse_qsl(parts.query, keep_blank_values=True)

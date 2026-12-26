@@ -278,13 +278,14 @@ class SafetyTests(unittest.TestCase):
             "https://evil.example /.docs.python.org/",
             "https://evil.example\uff0f.docs.python.org/",
             "https://[not-an-ip]/",
+            "https://[2001:db8::1%.docs.python.org]/",
+            "http://[::1]:80/x",
         ):
             self.assertEqual(canonical_url(url), "", url)
         self.assertEqual(canonical_url("https://президент.рф/a"), "https://президент.рф/a")
 
-    def test_canonical_url_keeps_port_and_ipv6(self):
+    def test_canonical_url_keeps_port(self):
         self.assertEqual(canonical_url("https://www.Example.com:8443/a/"), "https://example.com:8443/a")
-        self.assertEqual(canonical_url("http://[::1]:80/x"), "http://[::1]:80/x")
         self.assertEqual(canonical_url("https://example.com:bad/x"), "")
 
     def test_lost_race_for_last_credit_skips_paid_provider(self):
