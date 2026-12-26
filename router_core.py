@@ -91,20 +91,24 @@ def _query_with_site(query: str, site: str | None) -> str:
 def _host_matches(host: str, wanted: str | None) -> bool:
     if not wanted:
         return True
-    host = host.lower().split(":", 1)[0]
+    host = host.lower()
     return host == wanted or host.endswith("." + wanted)
 
 
 def canonical_url(url: str) -> str:
     try:
         parts = urlsplit((url or "").strip())
+        host, port = (parts.hostname or "").lower(), parts.port
     except ValueError:
         return ""
-    if parts.scheme not in {"http", "https"} or not parts.netloc:
+    # "https://docs.python.org:x@evil.example/" really points at evil.example.
+    if parts.scheme not in {"http", "https"} or not host or "@" in parts.netloc:
         return ""
-    host = parts.netloc.lower()
     if host.startswith("www."):
         host = host[4:]
+    netloc = f"[{host}]" if ":" in host else host
+    if port is not None:
+        netloc = f"{netloc}:{port}"
     query = [
         (k, v)
         for k, v in parse_qsl(parts.query, keep_blank_values=True)
@@ -114,7 +118,7 @@ def canonical_url(url: str) -> str:
     path = parts.path or "/"
     if path != "/":
         path = path.rstrip("/")
-    return urlunsplit((parts.scheme.lower(), host, path, urlencode(query), ""))
+    return urlunsplit((parts.scheme.lower(), netloc, path, urlencode(query), ""))
 
 
 def _extract_hits(response: Any) -> List[Dict[str, Any]]:
@@ -138,7 +142,7 @@ def _clean_hits(response: Any, query: str) -> List[Dict[str, Any]]:
         description = str(item.get("description") or item.get("snippet") or "").strip()
         if not url or not title:
             continue
-        host = urlsplit(url).netloc
+        host = (urlsplit(url).hostname or "")
         if not _host_matches(host, wanted):
             continue
         if url in seen:
@@ -178,7 +182,7 @@ def merge_ranked(query: str, provider_hits: Sequence[tuple[str, Sequence[Mapping
     for provider, hits in provider_hits:
         for rank, hit in enumerate(hits, 1):
             url = canonical_url(str(hit.get("url") or ""))
-            if not url or not _host_matches(urlsplit(url).netloc, wanted):
+            if not url or not _host_matches((urlsplit(url).hostname or ""), wanted):
                 continue
             entry = merged.setdefault(
                 url,
@@ -220,7 +224,7 @@ def search_quality(query: str, hits: Sequence[Mapping[str, Any]], requested_limi
     minimum = min(max(1, int(requested_limit)), 3)
     if len(hits) < minimum:
         reasons.append("too_few_results")
-    if wanted and any(not _host_matches(urlsplit(str(h.get("url") or "")).netloc, wanted) for h in hits):
+    if wanted and any(not _host_matches(urlsplit(str(h.get("url") or "")).hostname or "", wanted) for h in hits):
         reasons.append("site_filter_violation")
     query_stems = _stems(query)
     top_overlap = _lexical_score(query_stems, hits[0], _stems)
@@ -256,12 +260,17 @@ class KlavaWebRouterCore:
         self.extract_fallbacks = list(extract_fallbacks)
         self.precision_budget = precision_budget
 
-    def _budget_allows(self, credits: int) -> bool:
-        return self.precision_budget is None or bool(self.precision_budget.can_spend(credits))
-
-    def _budget_spend(self, credits: int) -> None:
-        if self.precision_budget is not None:
+    def _reserve(self, credits: int) -> bool:
+        """Take credits before the call, so parallel calls cannot pass the hard stop."""
+        if self.precision_budget is None:
+            return True
+        if not self.precision_budget.can_spend(credits):
+            return False
+        try:
             self.precision_budget.spend(credits)
+        except RuntimeError:  # BudgetExhausted: another call took the last credits
+            return False
+        return True
 
     def _call_search(self, provider: Any, query: str, limit: int) -> tuple[str, List[Dict[str, Any]]]:
         name = _provider_name(provider)
@@ -297,9 +306,8 @@ class KlavaWebRouterCore:
             provider_hits.append((name, hits))
             merged = merge_ranked(routed_query, provider_hits, limit)
             okay, reasons = search_quality(routed_query, merged, limit)
-        if not okay and self._budget_allows(1):
+        if not okay and self._reserve(1):
             name, hits = self._call_search(self.search_crosscheck, routed_query, limit)
-            self._budget_spend(1)
             provider_hits.append((name, hits))
             merged = merge_ranked(routed_query, provider_hits, limit)
             okay, reasons = search_quality(routed_query, merged, limit)
@@ -348,10 +356,9 @@ class KlavaWebRouterCore:
     async def extract(self, urls: List[str], **kwargs: Any) -> List[Dict[str, Any]]:
         unique = list(dict.fromkeys(str(url) for url in urls))
         primary_cost = max(1, math.ceil(len(unique) / 5)) if unique else 0
-        use_primary = self._budget_allows(primary_cost)
+        use_primary = bool(unique) and self._reserve(primary_cost)
         if use_primary:
             primary_rows = await self._call_extract(self.extract_primary, unique, **kwargs)
-            self._budget_spend(primary_cost)
         else:
             primary_rows = []
         by_url = {str(row.get("url") or row.get("source_url") or ""): row for row in primary_rows}

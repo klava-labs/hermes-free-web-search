@@ -264,6 +264,36 @@ class RouterTests(unittest.TestCase):
         self.assertTrue(result[0]["content"].startswith("fallback"))
 
 
+class SafetyTests(unittest.TestCase):
+    def test_site_filter_is_not_fooled_by_userinfo(self):
+        fake = "https://docs.python.org:x@evil.example/page"
+        self.assertEqual(canonical_url(fake), "")
+        merged = merge_ranked("site:docs.python.org slots", [("a", [{"url": fake, "title": "slots"}])], 5)
+        self.assertEqual(merged, [])
+
+    def test_canonical_url_keeps_port_and_ipv6(self):
+        self.assertEqual(canonical_url("https://www.Example.com:8443/a/"), "https://example.com:8443/a")
+        self.assertEqual(canonical_url("http://[::1]:80/x"), "http://[::1]:80/x")
+        self.assertEqual(canonical_url("https://example.com:bad/x"), "")
+
+    def test_lost_race_for_last_credit_skips_paid_provider(self):
+        class RacingBudget:
+            def can_spend(self, credits):
+                return True
+
+            def spend(self, credits):
+                raise RuntimeError("someone else took the last credit")
+
+        paid = FakeProvider("tavily", [{"url": "https://x.example/1", "title": "t"}])
+        router = KlavaWebRouterCore(
+            search_primary=FakeProvider("parallel"), search_crosscheck=paid, search_rescue=FakeProvider("keenable"),
+            extract_primary=paid, extract_fallbacks=[], precision_budget=RacingBudget(),
+        )
+        self.assertFalse(router.search("anything", limit=5)["success"])
+        asyncio.run(router.extract(["https://x.example/1"]))
+        self.assertEqual((paid.search_calls, paid.extract_calls), (0, []))
+
+
 if __name__ == "__main__":
     unittest.main()
 

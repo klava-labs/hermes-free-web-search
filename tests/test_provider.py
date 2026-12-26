@@ -45,7 +45,7 @@ class ProviderCredentialTests(unittest.TestCase):
         module = _load_provider_module()
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"HERMES_HOME": td}, clear=False):
             os.environ.pop("TAVILY_API_KEY", None)
-            self.assertFalse(module.KlavaWebRouterProvider()._budget_allows(1))
+            self.assertFalse(module.KlavaWebRouterProvider()._reserve(1))
 
 
 if __name__ == "__main__":
