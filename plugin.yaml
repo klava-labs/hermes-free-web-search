@@ -1,0 +1,5 @@
+name: hermes-free-web-search
+description: Free web search and page extraction with a second index as a quality check.
+version: 0.1.0
+manifest_version: 2
+api_version: 1
