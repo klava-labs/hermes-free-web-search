@@ -15,21 +15,18 @@ _HOST_RE = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?")
 _SITE_RE = re.compile(r"(?:^|\s)site:([^\s]+)", re.I)
 _TOKEN_RE = re.compile(r"[\w\-]+", re.UNICODE)
 _AUTH_RE = re.compile(
-    r"\b(official|documentation|docs|официаль\w*|документац\w*|закон\w*|"
-    r"курс\w*|цен\w*|тариф\w*|runtime|model|модел\w*)\b",
+    r"\b(official|documentation|docs|pricing|runtime|model)\b",
     re.I,
 )
 _AUTHORITY_HINTS = (
-    (re.compile(r"\b(telegram\s+bot\s+api|телеграм\w*\s+bot\s+api)\b", re.I), "core.telegram.org"),
+    (re.compile(r"\btelegram\s+bot\s+api\b", re.I), "core.telegram.org"),
     (re.compile(r"\b(hermes\s+agent|nous\s*research\s+hermes)\b", re.I), "hermes-agent.nousresearch.com"),
     (re.compile(r"\b(openai|chatgpt)\b", re.I), "openai.com"),
     (re.compile(r"\b(python\s+docs?|python\s+documentation)\b", re.I), "docs.python.org"),
-    (re.compile(r"\b(банк\s+россии|центральн\w*\s+банк\w*\s+росси\w*|цб\s*рф|cbr)\b", re.I), "cbr.ru"),
 )
 _STOP = {
     "the", "a", "an", "and", "or", "to", "of", "for", "in", "on", "is",
-    "и", "в", "на", "для", "по", "как", "что", "это", "с", "из", "к",
-    "site", "official", "официальный", "официальная", "официальное",
+    "site", "official",
 }
 
 
@@ -55,7 +52,7 @@ def _tokens(value: str) -> set[str]:
 
 
 def _stems(value: str) -> set[str]:
-    # Quality gate only: 5-char prefixes so inflections match («интеграции/интеграция», «брендов/бренда»).
+    # Quality gate only: 5-char prefixes so inflections match (integration/integrations).
     # Ranking keeps exact tokens, otherwise loose matches outrank the primary's own order.
     return {token[:5] for token in _tokens(value)}
 

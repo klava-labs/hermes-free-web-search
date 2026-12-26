@@ -99,24 +99,24 @@ class RouterTests(unittest.TestCase):
 
     def test_known_authority_adds_strict_source_site(self):
         primary = FakeProvider("parallel", [
-            hit("https://finance.example/rates", "Курс доллара", "курс ЦБ"),
-            hit("https://www.cbr.ru/currency_base/daily/", "Банк России", "официальные курсы"),
+            hit("https://blog.example/bot-api", "Bot API guide", "third-party tutorial"),
+            hit("https://www.core.telegram.org/bots/api/", "Telegram Bot API", "official documentation"),
         ])
         router = self.make_router(primary)
-        result = router.search("официальный курс доллара Банк России", 1)
-        self.assertEqual(result["data"]["router"]["site_filter"], "cbr.ru")
-        self.assertEqual(result["data"]["web"][0]["url"], "https://cbr.ru/currency_base/daily")
+        result = router.search("official telegram bot api", 1)
+        self.assertEqual(result["data"]["router"]["site_filter"], "core.telegram.org")
+        self.assertEqual(result["data"]["web"][0]["url"], "https://core.telegram.org/bots/api")
 
     def test_general_news_query_is_not_locked_to_official_domain(self):
         primary = FakeProvider("parallel", [
-            hit("https://xakep.ru/ai-news", "OpenAI news", "independent coverage"),
+            hit("https://independent.example/ai-news", "OpenAI news", "independent coverage"),
             hit("https://openai.com/news", "OpenAI", "company news"),
             hit("https://example.org/analysis", "OpenAI analysis", "research"),
         ])
         router = self.make_router(primary)
-        result = router.search("новости про OpenAI", 3)
+        result = router.search("news about OpenAI", 3)
         self.assertIsNone(result["data"]["router"]["site_filter"])
-        self.assertTrue(any("xakep.ru" in row["url"] for row in result["data"]["web"]))
+        self.assertTrue(any("independent.example" in row["url"] for row in result["data"]["web"]))
 
     def test_authoritative_query_cross_checks_with_free_index_before_precision(self):
         primary = FakeProvider("parallel", [
@@ -166,28 +166,28 @@ class RouterTests(unittest.TestCase):
         ])
         free_index = FakeProvider("keenable", [hit("https://hermes-agent.nousresearch.com/docs/releases", "Hermes Agent releases", "NousResearch Hermes Agent v0.21.5 release")])
         router = self.make_router(primary, rescue=free_index)
-        router.search("Hermes Agent NousResearch новый релиз", 5)
+        router.search("Hermes Agent NousResearch new release", 5)
         self.assertEqual(free_index.search_calls, 1)
 
-    def test_inflected_russian_matches_do_not_trigger_second_index(self):
+    def test_inflected_matches_do_not_trigger_second_index(self):
         primary = FakeProvider("parallel", [
-            hit("https://sostav.ru/a", "Интеграция бренда в игру: кейсы", "ритейл"),
-            hit("https://adindex.ru/b", "Брендовые интеграции: обзор", "маркетплейсы"),
-            hit("https://vc.ru/c", "Как бренды заходят в игры", "аналитика"),
+            hit("https://one.example/a", "Integrating a brand into gaming: cases", "retail"),
+            hit("https://two.example/b", "Branded integration: a review", "marketplaces"),
+            hit("https://three.example/c", "How branding enters gamification", "analysis"),
         ])
         free_index = FakeProvider("keenable", [])
         router = self.make_router(primary, rescue=free_index)
-        router.search("обзор интеграции брендов в играх", 5)
+        router.search("brands gaming integrations reviews", 5)
         self.assertEqual(free_index.search_calls, 0)
 
     def test_ranking_keeps_primary_order_for_inflection_only_matches(self):
-        merged = merge_ranked("Самокат игры для брендов реклама", [("parallel", [
-            hit("https://sostav.ru/a", "«Самокат» запустил рекламную кампанию", "Сервис доставки продуктов"),
-            hit("https://x.example/b", "Отчёт за квартал", "ритейл"),
-            hit("https://y.example/c", "Новости рынка", "обзор"),
-            hit("https://adindex.ru/d", "Самокаты Whoosh заехали в игру Atomic Heart", "Бренд электросамокатов и реклама в игре"),
+        merged = merge_ranked("Scooter games for brands advertising", [("parallel", [
+            hit("https://first.example/a", "Scooter advertised in a branded campaign", "Grocery delivery service"),
+            hit("https://x.example/b", "Quarterly report", "retail"),
+            hit("https://y.example/c", "Market news", "overview"),
+            hit("https://last.example/d", "Scooter brand Whoosh joins the gaming world", "Electric scooters and in-game ads"),
         ])], 5)
-        self.assertIn("sostav.ru", merged[0]["url"])
+        self.assertIn("first.example", merged[0]["url"])
 
     def test_merge_deduplicates_and_records_provenance(self):
         merged = merge_ranked(
@@ -282,7 +282,7 @@ class SafetyTests(unittest.TestCase):
             "http://[::1]:80/x",
         ):
             self.assertEqual(canonical_url(url), "", url)
-        self.assertEqual(canonical_url("https://президент.рф/a"), "https://президент.рф/a")
+        self.assertEqual(canonical_url("https://bücher.example/a"), "https://bücher.example/a")
 
     def test_canonical_url_keeps_port(self):
         self.assertEqual(canonical_url("https://www.Example.com:8443/a/"), "https://example.com:8443/a")
@@ -327,8 +327,8 @@ def test_served_by_failover_is_visible_in_diagnostics():
 
 def test_merge_ranked_caps_long_descriptions():
     from router_core import MAX_DESCRIPTION_CHARS, merge_ranked
-    long = "слово " * 2000
-    hits = merge_ranked("слово", [("p", [{"url": "https://a.example/x", "title": "t", "description": long},
+    long = "word " * 2000
+    hits = merge_ranked("word", [("p", [{"url": "https://a.example/x", "title": "t", "description": long},
                                          {"url": "https://b.example/y", "title": "t2", "description": "short"}])], 5)
     by_url = {h["url"]: h["description"] for h in hits}
     assert len(by_url["https://a.example/x"]) <= MAX_DESCRIPTION_CHARS + 2
