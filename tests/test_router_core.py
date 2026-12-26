@@ -271,6 +271,17 @@ class SafetyTests(unittest.TestCase):
         merged = merge_ranked("site:docs.python.org slots", [("a", [{"url": fake, "title": "slots"}])], 5)
         self.assertEqual(merged, [])
 
+    def test_hosts_that_browsers_read_differently_are_rejected(self):
+        for url in (
+            "https://evil.example\\.docs.python.org/page",
+            "https://evil.example%2f.docs.python.org/",
+            "https://evil.example /.docs.python.org/",
+            "https://evil.example\uff0f.docs.python.org/",
+            "https://[not-an-ip]/",
+        ):
+            self.assertEqual(canonical_url(url), "", url)
+        self.assertEqual(canonical_url("https://президент.рф/a"), "https://президент.рф/a")
+
     def test_canonical_url_keeps_port_and_ipv6(self):
         self.assertEqual(canonical_url("https://www.Example.com:8443/a/"), "https://example.com:8443/a")
         self.assertEqual(canonical_url("http://[::1]:80/x"), "http://[::1]:80/x")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import ipaddress
 import math
 import re
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 _TRACKING_PREFIXES = ("utm_",)
 _TRACKING_KEYS = {"fbclid", "gclid", "yclid", "mc_cid", "mc_eid"}
+_HOST_RE = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?")
 _SITE_RE = re.compile(r"(?:^|\s)site:([^\s]+)", re.I)
 _TOKEN_RE = re.compile(r"[\w\-]+", re.UNICODE)
 _AUTH_RE = re.compile(
@@ -95,6 +97,16 @@ def _host_matches(host: str, wanted: str | None) -> bool:
     return host == wanted or host.endswith("." + wanted)
 
 
+def _valid_host(host: str) -> bool:
+    # Browsers read "evil.example\.docs.python.org" as evil.example, urlsplit does not.
+    if ":" in host:
+        try:
+            return bool(ipaddress.IPv6Address(host))
+        except ValueError:
+            return False
+    return _HOST_RE.fullmatch(host) is not None
+
+
 def canonical_url(url: str) -> str:
     try:
         parts = urlsplit((url or "").strip())
@@ -102,7 +114,7 @@ def canonical_url(url: str) -> str:
     except ValueError:
         return ""
     # "https://docs.python.org:x@evil.example/" really points at evil.example.
-    if parts.scheme not in {"http", "https"} or not host or "@" in parts.netloc:
+    if parts.scheme not in {"http", "https"} or not _valid_host(host) or "@" in parts.netloc:
         return ""
     if host.startswith("www."):
         host = host[4:]
