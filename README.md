@@ -41,7 +41,7 @@ It works in English and Russian: words are compared by their first letters, so R
 ## Install
 
 ```bash
-hermes plugins install klava-agent/hermes-free-web-search
+hermes plugins install klava-labs/hermes-free-web-search
 ```
 
 Then in `~/.hermes/config.yaml`:
