@@ -75,6 +75,6 @@ Two tests need the Hermes source on `PYTHONPATH` and are skipped without it.
 
 ## Who made it
 
-The idea, the requirements and the daily testing are mine. The code was written by AI agents, Klava and Claude, and checked against live searches.
+The idea, the requirements and the daily testing are mine.
 
 MIT license.
